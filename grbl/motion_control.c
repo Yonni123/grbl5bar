@@ -280,7 +280,10 @@ void mc_homing_cycle(uint8_t cycle_mask)
 
     // Move X by some degrees while Y is disabled.
     // This gives room for Y to home itself without losing X position.
-    move_axis_by_angle(X_AXIS, HOMING_X_BACKOFF_AFTER_Y_HOME_DEG, Y_AXIS);
+    float direction = bit_istrue(settings.homing_dir_mask, bit(X_AXIS))
+                  ? 1.0f
+                  : -1.0f;
+    move_axis_by_angle(X_AXIS, HOMING_X_BACKOFF_AFTER_Y_HOME_DEG * direction, Y_AXIS);
 
     limits_go_home(HOMING_CYCLE_1);  // Home Y motor
   }
