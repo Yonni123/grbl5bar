@@ -1,0 +1,19 @@
+{
+    "robot": {
+        "type": "five_bar",
+        "motor_spacing": 80.0,
+        "main_arm": 120.0,
+        "forearm": 155.0
+    },
+
+    "kinematics": {
+        "coordinate_transform": {
+            "flipX": true,
+            "flipY": true,
+            "zero_offset": {
+                "x": 145.000,
+                "y": 213.000
+            }
+        }
+    }
+}
