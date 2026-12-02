@@ -5,6 +5,50 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from scripts.config.config import CONFIG
+from matplotlib.patches import Arc
+
+
+# ===========================================================
+# Coordinate transformations
+# ===========================================================
+
+def to_kinematics_coordinates(x, y):
+    """
+    Convert workspace coordinates to kinematics coordinates.
+    """
+    transform = CONFIG["kinematics"]["coordinate_transform"]
+    zero_offset = transform["zero_offset"]
+
+    xflip = -1 if transform["flipX"] else 1
+    yflip = -1 if transform["flipY"] else 1
+
+    x_k = x * xflip + zero_offset["x"]
+    y_k = y * yflip + zero_offset["y"]
+
+    return x_k, y_k
+
+def to_workspace_coordinates(x_k, y_k):
+    """
+    Convert kinematics coordinates to workspace coordinates.
+    """
+    transform = CONFIG["kinematics"]["coordinate_transform"]
+    zero_offset = transform["zero_offset"]
+
+    xflip = -1 if transform["flipX"] else 1
+    yflip = -1 if transform["flipY"] else 1
+
+    x = (x_k - zero_offset["x"]) * xflip
+    y = (y_k - zero_offset["y"]) * yflip
+
+    return x, y
+
+
 # ============================================================
 # Robot geometry
 # ============================================================
@@ -14,8 +58,6 @@ class FiveBar:
     motor_spacing: float
     main_arm: float
     forearm: float
-    zero_offset: tuple = (0.0, 0.0)  # (X, Y) in mm
-
 
     def fk(self, theta1: float, theta2: float):
         """
@@ -72,14 +114,10 @@ class FiveBar:
         py2 = my - h * (x2 - xl) / line
         if py1 > py2:   # We are applying the zero offset to the final result
             px1 = mx - h * (y2 - yl) / line
-            return px1 - self.zero_offset[0], py1 - self.zero_offset[1]
+            return to_workspace_coordinates(px1, py1)
         else:
             px2 = mx + h * (y2 - yl) / line
-            return px2 - self.zero_offset[0], py2 - self.zero_offset[1]
-
-        # --------------------------------------------------------
-        # Draw robot
-        # --------------------------------------------------------
+            return to_workspace_coordinates(px2, py2)
 
     def _solve_single_ik_arm(self, x: float, y: float, motor_x: float):
         """
@@ -136,9 +174,8 @@ class FiveBar:
         Returns:
             theta1, theta2 : motor angles in degrees
         """
-        # 0. Apply zero offset to the target position
-        x += self.zero_offset[0]
-        y += self.zero_offset[1]
+        # 0. Apply zero offset to the target position and flip axes
+        x, y = to_kinematics_coordinates(x, y)
 
         # 1. Solve the geometry (alpha and beta) for both arms independently
         alpha_L, beta_L = self._solve_single_ik_arm(x, y, 0.0)
@@ -161,9 +198,8 @@ class FiveBar:
         """
         Draw the robot using the logical Cartesian coordinate system.
 
-        The logical origin (0, 0) is defined by self.zero_offset.
-        The physical motors are therefore shown at their positions
-        relative to that logical origin.
+        Coordinates are transformed to physical coordinates for the purpose of drawing.
+        The transformation is based on the configuration in CONFIG["kinematics"]["coordinate_transform"].
 
         mode="ik":
             val1, val2 = logical Cartesian X, Y
@@ -197,8 +233,7 @@ class FiveBar:
         # for calculating the actual robot geometry
         # ---------------------------------------------------------
 
-        physical_pen_x = pen_x + self.zero_offset[0]
-        physical_pen_y = pen_y + self.zero_offset[1]
+        physical_pen_x, physical_pen_y = to_kinematics_coordinates(pen_x, pen_y)
 
         # ---------------------------------------------------------
         # Physical motor positions
@@ -238,9 +273,16 @@ class FiveBar:
 
         def to_plot(point):
             x, y = point
+
+            transform = CONFIG["kinematics"]["coordinate_transform"]
+            offset = transform["zero_offset"]
+
+            sx = -1 if transform["flipX"] else 1
+            sy = -1 if transform["flipY"] else 1
+
             return (
-                x - self.zero_offset[0],
-                y - self.zero_offset[1]
+                (x - offset["x"]) * sx,
+                (y - offset["y"]) * sy
             )
 
         left_motor = to_plot(left_motor_physical)
@@ -296,6 +338,57 @@ class FiveBar:
         )
 
         # ---------------------------------------------------------
+        # Motor angle arcs
+        # ---------------------------------------------------------
+        transform = CONFIG["kinematics"]["coordinate_transform"]
+        sx = -1 if transform["flipX"] else 1
+
+        def draw_angle(motor, elbow, theta_deg, color):
+            radius = 0.3 * self.main_arm
+
+            # Reference direction (physical +X) as it appears in the plot
+            ref_deg = 0.0 if sx > 0 else 180.0
+
+            # Arm direction as it appears in the plot
+            arm_deg = np.degrees(np.arctan2(elbow[1] - motor[1],
+                                            elbow[0] - motor[0]))
+
+            # Shortest signed sweep from reference to arm
+            sweep = (arm_deg - ref_deg + 180.0) % 360.0 - 180.0
+
+            # Arc always draws counter-clockwise from start to end
+            start, end = (ref_deg, ref_deg + sweep) if sweep >= 0 \
+                         else (ref_deg + sweep, ref_deg)
+
+            # Dashed reference line
+            ref_rad = np.radians(ref_deg)
+            ax.plot(
+                [motor[0], motor[0] + 1.3 * radius * np.cos(ref_rad)],
+                [motor[1], motor[1] + 1.3 * radius * np.sin(ref_rad)],
+                '--', linewidth=1, color=color, alpha=0.6
+            )
+
+            # Angle arc
+            ax.add_patch(Arc(
+                motor, 2 * radius, 2 * radius,
+                theta1=start, theta2=end,
+                color=color, linewidth=2
+            ))
+
+            # Label just outside the arc, at its midpoint
+            mid = np.radians(ref_deg + sweep / 2.0)
+            ax.text(
+                motor[0] + 1.35 * radius * np.cos(mid),
+                motor[1] + 1.35 * radius * np.sin(mid),
+                f"{theta_deg:.2f}°",
+                color=color, fontsize=10,
+                ha="center", va="center"
+            )
+
+        draw_angle(left_motor, left_elbow, theta1, "tab:blue")
+        draw_angle(right_motor, right_elbow, theta2, "tab:blue")
+
+        # ---------------------------------------------------------
         # Workspace
         # ---------------------------------------------------------
 
@@ -314,28 +407,14 @@ class FiveBar:
         plt.show()
 
 
-
 if __name__ == "__main__":
-
     # Initialize the robot with physical properties
+    ROBOT_CONFIG = CONFIG["robot"]
     robot = FiveBar(
-        motor_spacing=80.0,
-        main_arm=120.0,
-        forearm=155.0,
-        zero_offset=(-65.000, 65.765)  # Origo (bottom-left corner) position in the robot's cartesian coordinate system
+        motor_spacing=ROBOT_CONFIG["motor_spacing"],
+        main_arm=ROBOT_CONFIG["main_arm"],
+        forearm=ROBOT_CONFIG["forearm"]
     )
-
-    # Forward Kinematics (FK)
-    theta1 = 227.44    # This is the origo position (0,0)
-    theta2 = 89.904
-
-    calc_x, calc_y = robot.fk(theta1, theta2)
-
-    print("\n--- Forward Kinematics (FK) Test ---")
-    print(f"Input Angles -> theta1: {theta1:.3f}°, theta2: {theta2:.3f}°")
-    print(f"Output Pen   -> x: {calc_x:.3f} mm, y: {calc_y:.3f} mm\n")
-
-    robot.draw_robot(mode="fk", val1=theta1, val2=theta2)
 
     # Inverse Kinematics (IK)
     x = 0
@@ -348,3 +427,15 @@ if __name__ == "__main__":
     print(f"Output Angles -> theta1: {calc_theta1:.3f}°, theta2: {calc_theta2:.3f}°\n")
 
     robot.draw_robot(mode="ik", val1=x, val2=y)
+
+    # Forward Kinematics (FK)
+    theta1 = calc_theta1    # Use the calculated theta1 from IK
+    theta2 = calc_theta2    # To get back the same position.
+
+    calc_x, calc_y = robot.fk(theta1, theta2)
+
+    print("\n--- Forward Kinematics (FK) Test ---")
+    print(f"Input Angles -> theta1: {theta1:.3f}°, theta2: {theta2:.3f}°")
+    print(f"Output Pen   -> x: {calc_x:.3f} mm, y: {calc_y:.3f} mm\n")
+
+    robot.draw_robot(mode="fk", val1=theta1, val2=theta2)
