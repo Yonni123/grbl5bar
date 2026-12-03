@@ -407,35 +407,34 @@ class FiveBar:
         plt.show()
 
 
+ROBOT_CONFIG = CONFIG["robot"]
+FIVEBAR_ROBOT = FiveBar(
+    motor_spacing=ROBOT_CONFIG["motor_spacing"],
+    main_arm=ROBOT_CONFIG["main_arm"],
+    forearm=ROBOT_CONFIG["forearm"]
+)
+
 if __name__ == "__main__":
-    # Initialize the robot with physical properties
-    ROBOT_CONFIG = CONFIG["robot"]
-    robot = FiveBar(
-        motor_spacing=ROBOT_CONFIG["motor_spacing"],
-        main_arm=ROBOT_CONFIG["main_arm"],
-        forearm=ROBOT_CONFIG["forearm"]
-    )
-
     # Inverse Kinematics (IK)
-    x = 0
-    y = 0
+    x = 0       # Top-left corner of A5 paper in Cartesian space
+    y = 148     # At least, in my robot :) otherwise depends on how you define config.json
 
-    calc_theta1, calc_theta2 = robot.ik(x, y)
+    calc_theta1, calc_theta2 = FIVEBAR_ROBOT.ik(x, y)
 
     print("--- Inverse Kinematics (IK) Test ---")
     print(f"Input Pen    -> x: {x:.3f} mm, y: {y:.3f} mm")
     print(f"Output Angles -> theta1: {calc_theta1:.3f}°, theta2: {calc_theta2:.3f}°\n")
 
-    robot.draw_robot(mode="ik", val1=x, val2=y)
+    FIVEBAR_ROBOT.draw_robot(mode="ik", val1=x, val2=y)
 
     # Forward Kinematics (FK)
     theta1 = calc_theta1    # Use the calculated theta1 from IK
     theta2 = calc_theta2    # To get back the same position.
 
-    calc_x, calc_y = robot.fk(theta1, theta2)
+    calc_x, calc_y = FIVEBAR_ROBOT.fk(theta1, theta2)
 
     print("\n--- Forward Kinematics (FK) Test ---")
     print(f"Input Angles -> theta1: {theta1:.3f}°, theta2: {theta2:.3f}°")
     print(f"Output Pen   -> x: {calc_x:.3f} mm, y: {calc_y:.3f} mm\n")
 
-    robot.draw_robot(mode="fk", val1=theta1, val2=theta2)
+    FIVEBAR_ROBOT.draw_robot(mode="fk", val1=theta1, val2=theta2)
