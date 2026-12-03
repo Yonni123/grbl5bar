@@ -33,6 +33,13 @@ try:
 except ImportError:  # pragma: no cover
     raise SystemExit("pyserial is required.  Install it with:  pip install pyserial")
 
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from scripts.config.config import CONFIG
+
 # --------------------------------------------------------------------------
 # Constants
 # --------------------------------------------------------------------------
@@ -792,7 +799,20 @@ class CalibrationApp:
 
         meta = {"xmax": xmax, "ymax": ymax, "xstep": xstep, "ystep": ystep,
                 "serpentine": bool(self.serp_var.get())}
-        self.path_var.set(os.path.abspath(f"calibration_{datetime.now():%Y%m%d_%H%M%S}.json"))
+        output_path = CONFIG["calibration"]["point_collector_output_file"]
+        if not output_path:
+            output_path = os.path.abspath(f"calibration_{datetime.now():%Y%m%d_%H%M%S}.json")
+        if os.path.exists(output_path):
+            if not messagebox.askyesno("Overwrite existing file?",
+                                       f"The file {output_path} already exists and will be overwritten.\n"
+                                       "Continue?", parent=self.root):
+                return
+            try:
+                os.remove(output_path)
+            except OSError as e:
+                messagebox.showerror("Could not remove file", f"Could not remove {output_path}:\n{e}", parent=self.root)
+                return
+        self.path_var.set(output_path)
         self._install_grid(points, meta, [])
         self._say(f"Generated {len(points)} points.", "ok")
 

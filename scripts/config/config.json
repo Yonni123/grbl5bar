@@ -15,5 +15,20 @@
                 "y": 213.000
             }
         }
+    },
+
+    "calibration": {
+        "point_collector_output_file": "../data/calibration_points.json",
+        "correction_term_output_file": "../data/correction_term.json"
+    },
+
+    "c_fitting": {
+        "max_degree": 8,                    "_comment": "Maximum degree for polynomial fitting. Automatic selection will not go above this.",
+        "cross_validation_folds": 5,        "_comment": "Number of folds for cross-validation during polynomial fitting.",
+        "outlier_threshold": 5.0,           "_comment": "Threshold for outlier detection in terms of standard deviations from the mean error.",
+        "outlier_removal_iterations": 3,    "_comment": "Number of iterations to remove outliers. After each iteration, outliers are removed and the fitting is redone.",
+        "min_points_for_fitting": 10,       "_comment": "Minimum number of points required to perform polynomial fitting. If fewer points are available, fitting will not be performed.",
+        "max_outlier_fraction": 0.05,       "_comment": "Maximum fraction of points that can be considered outliers. If the fraction of outliers exceeds this value, fitting will not be performed.",
+        "auto_degree_tolerance": 0.05,      "_comment": "Tolerance for automatic degree selection. If the improvement in error is less than this value, the degree will not be increased."
     }
 }
