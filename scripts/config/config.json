@@ -1,18 +1,51 @@
 {
     "robot": {
         "type": "five_bar",
-        "motor_spacing": 80.0,
+        "motor_spacing": 80.0,      "_comment": "All measurements are in mm.",
         "main_arm": 120.0,
         "forearm": 155.0
     },
 
+    "workspace": {
+        "paper_width": 210.0,           "_comment": "Width of the paper in mm. This is used to determine the workspace of the robot.",
+        "paper_height": 148.0,          "_comment": "Height of the paper in mm. This is used to determine the workspace of the robot.",
+        "border_margin": 1.0,           "_comment": "Margin in mm to leave around the edges of the paper. This is to prevent the pen from going off the paper.",
+        "corner_margin": 5.0,           "_comment": "Margin in mm to leave around the corners of the paper. This is to prevent the pen from hitting paper holders."
+    },
+
+    "converter": {
+        "default_input_file": "../data/in.gcode",
+        "default_output_file": "../data/out.gcode",
+        "pen_down_commands": [
+            "M3 S1",
+            "G4 P0.1"
+        ],
+        "pen_up_commands": [
+            "M3 S0",
+            "G4 P0.1"
+        ],
+        "max_segment_length": 5.0,      "_comment": "Maximum length of a segment in mm. Longer segments will be split into smaller segments.",
+        "gcode_header": [
+            "G21 ; Set units to mm (GRBL degrees)",
+            "G90 ; Absolute positioning",
+            "G1 F1000 ; Set feed rate"
+        ],
+        "gcode_footer": [
+            "M5 ; Turn off servo motor"
+        ],
+        "input_gcode": {
+            "pen_down_pattern": "(?i)(?<![a-z])z\\s*-\\s*[\\d.]",
+            "pen_up_pattern": "(?i)(?<![a-z])z\\s*[\\d.]"
+        }
+    },
+
     "kinematics": {
         "coordinate_transform": {
-            "flipX": true,
-            "flipY": true,
+            "flipX": true,          "_comment": "Whether the X axis is flipped relative to the robot's coordinate system.",
+            "flipY": true,          "_comment": "Whether the Y axis is flipped relative to the robot's coordinate system.",
             "zero_offset": {
-                "x": 145.000,
-                "y": 213.000
+                "x": 145.000,       "_comment": "How far away the zero point is from the X motor in the X direction in mm.",
+                "y": 213.000,       "_comment": "How far away the zero point is from the X motor in the Y direction in mm."
             }
         }
     },
