@@ -28,7 +28,7 @@
         "gcode_header": [
             "G21 ; Set units to mm (GRBL degrees)",
             "G90 ; Absolute positioning",
-            "G1 F1000 ; Set feed rate"
+            "G1 F2000 ; Set feed rate"
         ],
         "gcode_footer": [
             "M5 ; Turn off servo motor"
