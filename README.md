@@ -1,80 +1,140 @@
-![GitHub Logo](https://github.com/gnea/gnea-Media/blob/master/Grbl%20Logo/Grbl%20Logo%20250px.png?raw=true)
+![grbl5bar](media/cover.png)
 
-***
-_Click the `Release` tab to download pre-compiled `.hex` files or just [click here](https://github.com/gnea/grbl/releases)_
-***
-Grbl is a no-compromise, high performance, low cost alternative to parallel-port-based motion control for CNC milling. This version of Grbl runs on an Arduino with a 328p processor (Uno, Duemilanove, Nano, Micro, etc).
+# grbl5bar
 
-The controller is written in highly optimized C utilizing every clever feature of the AVR-chips to achieve precise timing and asynchronous operation. It is able to maintain up to 30kHz of stable, jitter free control pulses.
+Firmware and Python tools for a **five-bar pen plotter**: two motors, four arms, one pen.
+The firmware is a fork of [GRBL 1.1](https://github.com/gnea/grbl) for the Arduino Uno (ATmega328p).
+The original GRBL README is kept in [ORIG_GRBL_README.md](ORIG_GRBL_README.md).
 
-It accepts standards-compliant g-code and has been tested with the output of several CAM tools with no problems. Arcs, circles and helical motion are fully supported, as well as, all other primary g-code commands. Macro functions, variables, and most canned cycles are not supported, but we think GUIs can do a much better job at translating them into straight g-code anyhow.
+| Front | Top |
+|---|---|
+| ![Front view](media/robot_front.jpg) | ![Top view](media/robot_top.jpg) |
 
-Grbl includes full acceleration management with look ahead. That means the controller will look up to 16 motions into the future and plan its velocities ahead to deliver smooth acceleration and jerk-free cornering.
+## How it works
+GRBL only moves motors. On this machine, **1 GRBL "mm" is 1 degree of arm rotation**:
+X is the angle of the X motor and Y is the angle of the Y motor. The firmware knows nothing about the arms.
 
-* [Licensing](https://github.com/gnea/grbl/wiki/Licensing): Grbl is free software, released under the GPLv3 license.
+Everything else happens on the computer. You draw in normal XY millimetres on the paper,
+and the converter turns that drawing into motor angles:
 
-* For more information and help, check out our **[Wiki pages!](https://github.com/gnea/grbl/wiki)** If you find that the information is out-dated, please to help us keep it updated by editing it or notifying our community! Thanks!
+1. **Inverse kinematics** (`scripts/kinematics/fivebar.py`) finds the two angles that put the pen at each point.
+2. **A calibration correction** (`scripts/calibration/correction.py`) fixes what the ideal maths gets wrong
+   (arm lengths, mounting, switch positions).
+3. **Short segments**: a straight line on paper is a curve in motor space, so every line is cut into pieces
+   of at most 5 mm before it is converted.
 
-* Lead Developer: Sungeun "Sonny" Jeon, Ph.D. (USA) aka @chamnit
+## Firmware changes
+| Area | Change |
+|---|---|
+| Pen | The spindle PWM on **D11** drives a hobby servo at about 61 Hz (timer prescaler 1/1024). |
+| Pen commands | `M3 S0` = pen up, `M3 S1` = pen down, `M3 S10`–`S40` = servo position directly. |
+| `$30` / `$31` | Repurposed from spindle max/min RPM to the servo value for **pen up** / **pen down** (10–40). |
+| `$12` | Repurposed from arc tolerance to the **pen move delay** in seconds (capped at 2 s). |
+| `$20` | Soft limits are disabled: writing `$20` is refused. |
+| Enable pins | Split per motor: **X enable on D7**, Y enable on D8, so one motor can be released while the other moves. |
+| Z axis | Removed: Z direction moved from D7 to D4, and the Z limit is no longer read. |
+| Homing | Pen lifts → X homes with the Y motor released → X turns 180° away → Y homes. Refused until `$30`/`$31` are set. |
+| Arcs | `G2`/`G3` are rejected: arcs mean nothing in motor space. The converter flattens them first. |
+| Defaults | Homing feed 20, seek 200, pull-off 0.5 (degrees). |
 
-* Built on the wonderful Grbl v0.6 (2011) firmware written by Simen Svale Skogsrud (Norway).
+| Pin | Use | Pin | Use |
+|---|---|---|---|
+| D2 / D3 | X / Y step | D7 / D8 | X / Y enable |
+| D5 / D6 | X / Y direction | D9 / D10 | X / Y limit switch |
+| D11 | Pen servo signal | | |
 
-***
+## Requirements
+- Arduino Uno, two stepper drivers, two limit switches, one hobby servo.
+- [Arduino IDE](https://www.arduino.cc/en/software) to flash the firmware (see below).
+- Python 3 with Tkinter, plus: `pip install pyserial numpy matplotlib pillow`
+- A G-code sender such as [Universal Gcode Sender](https://winder.github.io/ugs_website/) (UGS).
 
-### Official Supporters of the Grbl CNC Project
-![Official Supporters](https://github.com/gnea/gnea-Media/blob/master/Contributors.png?raw=true)
+## Flashing the firmware
+1. In the Arduino IDE, choose **Sketch → Include Library → Add .ZIP Library…** and select this repo's
+   `grbl/` folder. If an older GRBL library is already installed, delete it from your
+   `Arduino/libraries` folder first, or the IDE may build that one instead.
+2. Open **File → Examples → grbl → grblUpload**.
+3. Select **Arduino Uno** and its port, then press **Upload**.
 
+The library is a copy. After changing anything in `grbl/`, replace the installed library and upload again.
 
-***
+## Getting started
 
-## Update Summary for v1.1
-- **IMPORTANT:** Your EEPROM will be wiped and restored with new settings. This is due to the addition of two new spindle speed '$' settings.
+### Run once, in this order
+Each step depends on the one before it. If you skip ahead, later steps will use wrong numbers.
 
-- **Real-time Overrides** : Alters the machine running state immediately with feed, rapid, spindle speed, spindle stop, and coolant toggle controls. This awesome new feature is common only on industrial machines, often used to optimize speeds and feeds while a job is running. Most hobby CNC's try to mimic this behavior, but usually have large amounts of lag. Grbl executes overrides in realtime and within tens of milliseconds.
+**1. Setup wizard**: `python scripts/setup/wizard.py`
 
-- **Jogging Mode** : The new jogging commands are independent of the g-code parser, so that the parser state doesn't get altered and cause a potential crash if not restored properly. Documentation is included on how this works and how it can be used to control your machine via a joystick or rotary dial with a low-latency, satisfying response.
+It walks through the firmware settings on the board, one page at a time: pen servo, steps per degree,
+motor directions, homing, speed, the zero position, and your robot and paper sizes in `config.json`.
+The pen has to be set up first, because the firmware refuses to home without it. The zero position
+you set here is the reference for everything after it. Details are in [scripts/setup/README.md](scripts/setup/README.md).
 
-- **Laser Mode** : The new "laser" mode will cause Grbl to move continuously through consecutive G1, G2, and G3 commands with spindle speed changes. When "laser" mode is disabled, Grbl will instead come to a stop to ensure a spindle comes up to speed properly. Spindle speed overrides also work with laser mode so you can tweak the laser power, if you need to during the job. Switch between "laser" mode and "normal" mode via a `$` setting.
+**2. Collect calibration points**: `python scripts/calibration/point_collector.py`
 
-	- **Dynamic Laser Power Scaling with Speed** : If your machine has low accelerations, Grbl will automagically scale the laser power based on how fast Grbl is traveling, so you won't have burnt corners when your CNC has to make a turn! Enabled by the `M4` spindle CCW command when laser mode is enabled!
+Connect and home, generate a grid of target points, then jog the pen onto each target on the paper
+and press Assign. Every point records where the pen really is (XY) next to the motor angles that got it there.
+Points are saved to `scripts/calibration/calibration_points.json` as you go.
 
-- **Sleep Mode** : Grbl may now be put to "sleep" via a `$SLP` command. This will disable everything, including the stepper drivers. Nice to have when you are leaving your machine unattended and want to power down everything automatically. Only a reset exits the sleep state.
+**3. Fit the correction**: `python scripts/calibration/fit_c.py`
 
-- **Significant Interface Improvements**: Tweaked to increase overall performance, include lots more real-time data, and to simplify maintaining and writing GUIs. Based on direct feedback from multiple GUI developers and bench performance testing. _NOTE: GUIs need to specifically update their code to be compatible with v1.1 and later._
+This fits one polynomial per motor to the difference between the measured angles and the ideal kinematics,
+and writes `scripts/calibration/correction_term.json`. Check the plots: the remaining error should be small
+and should not show a pattern.
 
-	- **New Status Reports**: To account for the additional override data, status reports have been tweaked to cram more data into it, while still being smaller than before. Documentation is included, outlining how it has been changed. 
-	- **Improved Error/Alarm Feedback** : All Grbl error and alarm messages have been changed to providing a code. Each code is associated with a specific problem, so users will know exactly what is wrong without having to guess. Documentation and an easy to parse CSV is included in the repo.
-	- **Extended-ASCII realtime commands** : All overrides and future real-time commands are defined in the extended-ASCII character space. Unfortunately not easily type-able on a keyboard, but helps prevent accidental commands from a g-code file having these characters and gives lots of space for future expansion.
-	- **Message Prefixes** : Every message type from Grbl has a unique prefix to help GUIs immediately determine what the message is and parse it accordingly without having to know context. The prior interface had several instances of GUIs having to figure out the meaning of a message, which made everything more complicated than it needed to be.
+Repeat steps 2 and 3 whenever you change the zero position, the homing setup or the mechanics.
 
-- New OEM specific features, such as safety door parking, single configuration file build option, EEPROM restrictions and restoring controls, and storing product data information.
- 
-- New safety door parking motion as a compile-option. Grbl will retract, disable the spindle/coolant, and park near Z max. When resumed, it will perform these task in reverse order and continue the program. Highly configurable, even to add more than one parking motion. See config.h for details.
+### Run every time you draw
+**1. Line up the drawing on a template.**
+Generate a blank template that shows the paper, the border margin and the corner squares (where the paper magnets sit):
 
-- New '$' Grbl settings for max and min spindle rpm. Allows for tweaking the PWM output to more closely match true spindle rpm. When max rpm is set to zero or less than min rpm, the PWM pin D11 will act like a simple enable on/off output.
+    python scripts/template_generators/svg_template.py       # Inkscape SVG
+    python scripts/template_generators/png_template.py       # transparent PNG overlay
+    python scripts/template_generators/drawbot_template.py   # DrawingBotV3 project
 
-- Updated G28 and G30 behavior from NIST to LinuxCNC g-code description. In short, if a intermediate motion is specified, only the axes specified will move to the stored coordinates, not all axes as before.
+Put your SVG, photo or artwork inside the template, and keep every line out of the red areas.
+The converter refuses drawings that touch them.
 
-- Lots of minor bug fixes and refactoring to make the code more efficient and flexible.
+**2. Turn the drawing into G-code.**
+Use any tool that writes XY G-code in millimetres: for example, export G-code from DrawingBotV3,
+or use Trace Bitmap in Inkscape followed by a G-code extension. The converter expects absolute
+coordinates (`G90`) with `G0` for pen-up travel and `G1` for drawing. Change
+`converter.input_gcode` in `scripts/config/config.json` if your tool marks the pen differently.
 
-- **NOTE:** Arduino Mega2560 support has been moved to an active, official Grbl-Mega [project](http://www.github.com/gnea/grbl-Mega/). All new developments here and there will be synced when it makes sense to.
+**3. Convert to motor space.**
 
+    python scripts/convert.py drawing.gcode drawing_motor.gcode
 
-```
-List of Supported G-Codes in Grbl v1.1:
-  - Non-Modal Commands: G4, G10L2, G10L20, G28, G30, G28.1, G30.1, G53, G92, G92.1
-  - Motion Modes: G0, G1, G2, G3, G38.2, G38.3, G38.4, G38.5, G80
-  - Feed Rate Modes: G93, G94
-  - Unit Modes: G20, G21
-  - Distance Modes: G90, G91
-  - Arc IJK Distance Modes: G91.1
-  - Plane Select Modes: G17, G18, G19
-  - Tool Length Offset Modes: G43.1, G49
-  - Cutter Compensation Modes: G40
-  - Coordinate System Modes: G54, G55, G56, G57, G58, G59
-  - Control Modes: G61
-  - Program Flow: M0, M1, M2, M30*
-  - Coolant Control: M7*, M8, M9
-  - Spindle Control: M3, M4, M5
-  - Valid Non-Command Words: F, I, J, K, L, N, P, R, S, T, X, Y, Z
-```
+This applies the margins, kinematics, calibration and segmentation described above.
+Any error names the input line that caused it. Details are in [scripts/README_converter.md](scripts/README_converter.md).
+
+**4. Send it to the robot.**
+Open the output in UGS (or any GRBL sender), home with `$H`, and start the job.
+
+## Repository layout
+| Path | Contents |
+|---|---|
+| `grbl/` | Firmware source (the fork) |
+| `scripts/setup/` | First-time setup wizard |
+| `scripts/calibration/` | Point collector, correction fitting, correction runtime |
+| `scripts/kinematics/` | Five-bar forward and inverse kinematics |
+| `scripts/converter/`, `scripts/convert.py` | XY G-code to motor-angle G-code |
+| `scripts/template_generators/` | SVG, PNG and DrawingBotV3 templates |
+| `scripts/config/config.json` | Robot, paper, converter and calibration settings |
+
+## Known firmware issues (not fixed yet)
+1. A reset during X homing does not stop the 180° back-off that follows (`mc_homing_cycle`).
+   Fix: after `limits_go_home(HOMING_CYCLE_0)`, add `protocol_execute_realtime(); if (sys.abort) { return; }`.
+2. A reset during that back-off freezes the board (`move_axis_by_angle` never checks for a reset).
+   Fix: in its wait loop, `if (sys_rt_exec_state & EXEC_RESET) { return; }`. Then call
+   `protocol_execute_realtime()` and check `sys.abort` before homing Y.
+3. The back-off stops about 1° short (`st_reset()` runs too early), so the home spot moves slightly
+   with speed and acceleration.
+4. The "pen not configured" message swaps `$30` and `$31`. The code uses `$30` = up, `$31` = down.
+5. With `$30`/`$31` unset, every motion segment prints that message and floods the serial line.
+6. If stock GRBL left soft limits on in EEPROM, `$20=0` cannot clear them. Send `$22=0` then `$22=1` instead.
+
+Issues 1, 2, 4 and 5 were reproduced in an AVR simulator.
+
+## License
+GPLv3, like GRBL. See [COPYING](COPYING).
