@@ -10,6 +10,9 @@ The original GRBL README is kept in [ORIG_GRBL_README.md](ORIG_GRBL_README.md).
 |---|---|
 | ![Front view](media/robot_front.jpg) | ![Top view](media/robot_top.jpg) |
 
+## Results
+<img src="media/result_mona_lisa.jpg" alt="Mona Lisa line drawing plotted on A5 paper" width="500">
+
 ## How it works
 GRBL only moves motors. On this machine, **1 GRBL "mm" is 1 degree of arm rotation**:
 X is the angle of the X motor and Y is the angle of the Y motor. The firmware knows nothing about the arms.
