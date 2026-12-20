@@ -1,7 +1,10 @@
 import math
 import re
-
-from config.config import CONFIG
+import sys
+from pathlib import Path
+PROJECT_ROOT = Path(__file__).parent.parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+from scripts.config.config import CONFIG
 
 WORKSPACE = CONFIG["workspace"]
 PEN_DOWN_REGEX = re.compile(CONFIG["converter"]["input_gcode"]["pen_down_pattern"])
