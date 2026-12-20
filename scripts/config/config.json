@@ -9,7 +9,7 @@
     "workspace": {
         "paper_width": 210.0,           "_comment": "Width of the paper in mm. This is used to determine the workspace of the robot.",
         "paper_height": 148.0,          "_comment": "Height of the paper in mm. This is used to determine the workspace of the robot.",
-        "border_margin": 1.0,           "_comment": "Margin in mm to leave around the edges of the paper. This is to prevent the pen from going off the paper.",
+        "border_margin": 0.5,           "_comment": "Margin in mm to leave around the edges of the paper. This is to prevent the pen from going off the paper.",
         "corner_margin": 5.0,           "_comment": "Margin in mm to leave around the corners of the paper. This is to prevent the pen from hitting paper holders."
     },
 
@@ -28,14 +28,17 @@
         "gcode_header": [
             "G21 ; Set units to mm (GRBL degrees)",
             "G90 ; Absolute positioning",
-            "G1 F2000 ; Set feed rate"
+            "G1 F5000 ; Set feed rate"
         ],
         "gcode_footer": [
-            "M5 ; Turn off servo motor"
+            "M3 S0 ; Lift pen",
+            "G4 P0.1 ; Wait a second",
+            "G0 X77.849 Y100.799 ; Park the pen",
+            ";M5 ; Turn off servo motor"
         ],
         "input_gcode": {
-            "pen_down_pattern": "(?i)(?<![a-z])z\\s*-\\s*[\\d.]",
-            "pen_up_pattern": "(?i)(?<![a-z])z\\s*[\\d.]"
+            "pen_down_pattern": "(?i)^\\s*G0*1\\b",
+            "pen_up_pattern": "(?i)^\\s*G0*0\\b"
         }
     },
 
@@ -51,12 +54,12 @@
     },
 
     "calibration": {
-        "point_collector_output_file": "../data/calibration_points.json",
-        "correction_term_output_file": "../data/correction_term.json"
+        "point_collector_output_file": "../calibration/calibration_points.json",
+        "correction_term_output_file": "../calibration/correction_term.json"
     },
 
     "c_fitting": {
-        "max_degree": 8,                    "_comment": "Maximum degree for polynomial fitting. Automatic selection will not go above this.",
+        "max_degree": 4,                    "_comment": "Maximum degree for polynomial fitting. Automatic selection will not go above this.",
         "cross_validation_folds": 5,        "_comment": "Number of folds for cross-validation during polynomial fitting.",
         "outlier_threshold": 5.0,           "_comment": "Threshold for outlier detection in terms of standard deviations from the mean error.",
         "outlier_removal_iterations": 3,    "_comment": "Number of iterations to remove outliers. After each iteration, outliers are removed and the fitting is redone.",
